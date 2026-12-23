@@ -1,0 +1,45 @@
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Xcode versions
+        run: |
+          ls /Applications | grep -i xcode || true
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version || true
+
+      - name: Install tools
+        run: brew install xcodegen ripgrep
+
+      - name: Prepare config
+        run: cp Config/Local.xcconfig.example Config/Local.xcconfig
+
+      - name: Build unsigned device app
+        run: bash Scripts/build-macos.sh
+
+      - name: Package IPA
+        run: |
+          APP=".build/DerivedData/Build/Products/Debug-iphoneos/CellUseDemo.app"
+          test -d "$APP"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry Skydive-unsigned.ipa Payload
+          shasum -a 256 Skydive-unsigned.ipa | tee Skydive-unsigned.ipa.sha256
+          ls -lh Skydive-unsigned.ipa
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Skydive-unsigned-ipa
+          path: |
+            Skydive-unsigned.ipa
+            Skydive-unsigned.ipa.sha256
+          retention-days: 7
